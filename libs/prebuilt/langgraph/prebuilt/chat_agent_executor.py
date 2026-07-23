@@ -621,14 +621,17 @@ def create_react_agent(
         has_tool_calls = isinstance(response, AIMessage) and response.tool_calls
         all_tools_return_direct = (
             all(call["name"] in should_return_direct for call in response.tool_calls)
-            if isinstance(response, AIMessage)
+            if isinstance(response, AIMessage) and response.tool_calls
             else False
         )
         remaining_steps = _get_state_value(state, "remaining_steps", None)
         if remaining_steps is not None:
-            if remaining_steps < 1 and all_tools_return_direct:
+            # return_direct tools only need the tool step itself (no follow-up LLM
+            # call). Allow remaining_steps == 1 when every requested tool returns
+            # directly. See #8204.
+            if remaining_steps < 1:
                 return True
-            elif remaining_steps < 2 and has_tool_calls:
+            if remaining_steps < 2 and has_tool_calls and not all_tools_return_direct:
                 return True
 
         return False

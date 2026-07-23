@@ -2154,3 +2154,33 @@ def test_create_react_agent_inject_vars_with_post_model_hook(
         AIMessage("hi-hi-6", id="1"),
     ]
     assert result["foo"] == 2
+
+
+@pytest.mark.parametrize("version", REACT_TOOL_CALL_VERSIONS)
+def test_return_direct_with_remaining_steps_one(version: str) -> None:
+    """return_direct tools must succeed when remaining_steps == 1 (#8204)."""
+
+    @dec_tool(return_direct=True)
+    def my_direct_tool() -> str:
+        """Returns answer directly without going back to LLM."""
+        return "direct answer"
+
+    tool_call = {
+        "name": "my_direct_tool",
+        "args": {},
+        "id": "1",
+        "type": "tool_call",
+    }
+    model = FakeToolCallingModel(tool_calls=[[tool_call], []])
+    agent = create_react_agent(model, [my_direct_tool], version=version)
+    result = agent.invoke(
+        {
+            "messages": [HumanMessage("run tool")],
+            "remaining_steps": 1,
+        }
+    )
+    last = result["messages"][-1]
+    assert isinstance(last, ToolMessage)
+    assert last.content == "direct answer"
+    assert "need more steps" not in str(last.content)
+
